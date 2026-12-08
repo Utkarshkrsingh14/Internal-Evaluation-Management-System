@@ -243,7 +243,4 @@ evaluation-system/
    ```powershell
    npm run dev
    ```
-
-- Frontend: http://localhost:5173
-- Backend: http://localhost:5000
 - Admin signup code: use `ADMIN_CODE` from `backend\.env`
