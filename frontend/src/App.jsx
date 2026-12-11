@@ -10,7 +10,7 @@ import AdminDashboard from './pages/AdminDashboard';
 
 function Home() {
   const { user, loading } = useAuth();
-  if (loading) return <p>Loading...</p>;
+  if (loading) return <div className="loading-screen"><div><div className="loader" />Checking session</div></div>;
   if (!user) return <Navigate to="/login" replace />;
   return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/evaluator'} replace />;
 }
@@ -19,7 +19,7 @@ export default function App() {
   return (
     <>
       <Navbar />
-      <div className="container">
+      <main className="container page-enter">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
@@ -29,7 +29,7 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute roles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </div>
+      </main>
     </>
   );
 }
