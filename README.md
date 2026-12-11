@@ -135,14 +135,13 @@ git clone <your-repo-url>
 cd evaluation-system
 ```
 
-### 2. Set up the backend
+### 2. Install dependencies and configure environment
 ```bash
-cd backend
-npm install
-cp .env.example .env     # on Windows PowerShell: copy .env.example .env
+npm run install:all
 ```
 
-Edit `backend/.env`:
+Copy `.env.example` to `.env` in the repository root (PowerShell:
+`Copy-Item .env.example .env`) and fill in the values:
 ```env
 PORT=5000
 MONGO_URI=mongodb+srv://<user>:<password>@<cluster-address>/evaluation_db?retryWrites=true&w=majority
@@ -153,33 +152,13 @@ ADMIN_CODE=<code needed to register an admin>
 CLIENT_URL=http://localhost:5173
 ```
 
-Generate secrets with:
+Generate the JWT and seal secrets with:
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Start the backend:
-```bash
-npm run dev
-```
-You should see `MongoDB connected` and `Server running on port 5000`.
-
-### 3. Set up the frontend (new terminal)
-```bash
-cd frontend
-npm install
-cp .env.example .env     # on Windows PowerShell: copy .env.example .env
-```
-
-`frontend/.env`:
-```env
-VITE_API_URL=http://localhost:5000/api
-```
-
-Start the frontend:
-```bash
-npm run dev
-```
+`frontend/.env` should contain `VITE_API_URL=http://localhost:5000/api`.
+Start the API and frontend together from the repository root with `npm run dev`.
 Open **http://localhost:5173**.
 
 ### 4. Try it out
@@ -200,44 +179,40 @@ Open **http://localhost:5173**.
 | SEAL_SECRET | Key for integrity seals (do not change after evaluations exist) |
 | ADMIN_CODE | Secret code required to register an admin |
 | CLIENT_URL | Allowed frontend origin for CORS |
-| VITE_API_URL | Backend API base URL (frontend) |
+| VITE_API_URL | Local frontend API URL; production defaults to `/api` |
 
 ## 7. Project Structure
 
 ```
-evaluation-system/
-├── README.md
+Internal-Evaluation-Management-System/
+├── api/
+│   ├── local-dev.js
+│   └── server.js
 ├── backend/
-│   ├── server.js
 │   ├── config/db.js
-│   ├── models/          User, Submission, Evaluation, AuditLog
-│   ├── middleware/auth.js
-│   ├── controllers/     auth, user, submission, evaluation, audit
-│   ├── routes/          auth, user, submission, evaluation, audit
-│   └── utils/seal.js
-└── frontend/
-    └── src/
-        ├── api.js, App.jsx, main.jsx
-        ├── context/AuthContext.jsx
-        ├── components/  Navbar, ProtectedRoute, AdminEvaluations, AdminAssignments, AdminAudit
-        └── pages/       Login, Register, EvaluatorDashboard, EvaluationForm, AdminDashboard
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   └── utils/
+├── frontend/
+│   └── src/
+│       ├── api.js, App.jsx, main.jsx
+│       ├── context/
+│       ├── components/
+│       └── pages/
+├── package.json
+└── vercel.json
 ```
 
-## 8. Live Links
+## 8. Deploying to Vercel
 
-- **Frontend:** https://your-frontend.vercel.app
-- **Backend API:** https://your-backend.onrender.com
+Import the repository into Vercel and leave the project root set to the repository
+root. The root `vercel.json` builds `frontend/dist`, serves the frontend with its
+SPA fallback, and rewrites `/api/*` to the serverless Express handler.
 
-> Note: the backend is on a free tier, so the first request after inactivity may take about 30–60 seconds to respond.## Setup
-
-1. Install dependencies:
-   ```powershell
-   npm install
-   npm run install:all
-   ```
-2. Configure `backend\.env` and `frontend\.env` from the provided example files.
-3. Start both applications:
-   ```powershell
-   npm run dev
-   ```
-- Admin signup code: use `ADMIN_CODE` from `backend\.env`
+Add `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `SEAL_SECRET`, and `ADMIN_CODE`
+under **Project Settings → Environment Variables**. Set `CLIENT_URL` to the
+deployed Vercel origin if using a restricted CORS origin. Do not set
+`VITE_API_URL` in production; the frontend uses the same-domain `/api` default.
+After saving variables, redeploy the project.

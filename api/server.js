@@ -1,42 +1,84 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+
 const express = require('express');
 const cors = require('cors');
 const serverless = require('serverless-http');
-const connectDB = require('../backend/config/db');
+const mongoose = require('mongoose');
 
-// Check required environment variables
-const requiredEnvironment = ['MONGO_URI', 'JWT_SECRET', 'SEAL_SECRET', 'ADMIN_CODE'];
-const missingEnvironment = requiredEnvironment.filter((key) => !process.env[key]);
-if (missingEnvironment.length) {
-  console.error(`Missing required environment variables: ${missingEnvironment.join(', ')}`);
-}
+const cache = globalThis.__evaluationMongooseCache || {
+  connection: null,
+  promise: null,
+};
+globalThis.__evaluationMongooseCache = cache;
+
+const connectDB = async () => {
+  if (!process.env.MONGO_URI) {
+    throw new Error('MONGO_URI is not configured');
+  }
+
+  if (mongoose.connection.readyState === 1) {
+    cache.connection = mongoose.connection;
+    return cache.connection;
+  }
+
+  if (mongoose.connection.readyState === 0) {
+    cache.connection = null;
+    cache.promise = null;
+  }
+
+  if (!cache.promise) {
+    cache.promise = mongoose.connect(process.env.MONGO_URI, {
+      serverSelectionTimeoutMS: 5000,
+    }).then((connection) => {
+      cache.connection = connection.connection;
+      return cache.connection;
+    }).catch((error) => {
+      cache.promise = null;
+      throw error;
+    });
+  }
+
+  return cache.promise;
+};
 
 const app = express();
 
 app.use(cors({ origin: process.env.CLIENT_URL || '*' }));
 app.use(express.json());
 
-// Connect to MongoDB (runs on each cold start)
-connectDB();
+app.get('/api', (req, res) => res.json({ status: 'Evaluation API running' }));
 
-// Base route
-app.get('/', (req, res) => res.json({ status: 'Evaluation API running on Vercel' }));
+const apiRoutes = express.Router();
 
-// API routes
-app.use('/auth', require('../backend/routes/authRoutes'));
-app.use('/users', require('../backend/routes/userRoutes'));
-app.use('/submissions', require('../backend/routes/submissionRoutes'));
-app.use('/evaluations', require('../backend/routes/evaluationRoutes'));
-app.use('/audit', require('../backend/routes/auditRoutes'));
+apiRoutes.use('/auth', require('../backend/routes/authRoutes'));
+apiRoutes.use('/users', require('../backend/routes/userRoutes'));
+apiRoutes.use('/submissions', require('../backend/routes/submissionRoutes'));
+apiRoutes.use('/evaluations', require('../backend/routes/evaluationRoutes'));
+apiRoutes.use('/audit', require('../backend/routes/auditRoutes'));
 
-// 404 handler
-app.use((req, res) => res.status(404).json({ message: 'Route not found' }));
-
-// Error handler
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(err.status || 500).json({ message: err.message || 'Server error' });
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
 });
 
-// Export serverless function
-module.exports = serverless(app);
+app.use('/api', apiRoutes);
+
+app.use((req, res) => res.status(404).json({ message: 'Route not found' }));
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(err.status || 500).json({
+    message: err.status ? err.message : 'Server error',
+  });
+});
+
+const handler = serverless(app);
+handler.app = app;
+handler.connectDB = connectDB;
+
+module.exports = handler;
